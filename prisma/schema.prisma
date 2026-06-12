@@ -1,0 +1,123 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Multi-tenant organization model
+model Organization {
+  id        String     @id @default(cuid())
+  auth0Id   String     @unique // Auth0 org_id
+  name      String
+  region    String     // "US" or "EU"
+  plan      String     @default("free") // free, starter, pro, enterprise
+  status    String     @default("active") // active, suspended, inactive
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  // Relations
+  users     User[]
+  evaluations Evaluation[]
+  
+  @@index([auth0Id])
+}
+
+// User model with role-based access
+model User {
+  id              String      @id @default(cuid())
+  auth0Id         String      @unique
+  email           String
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role            String      @default("member") // owner, admin, member
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([organizationId])
+  @@index([auth0Id])
+}
+
+// Idea evaluation model
+model Evaluation {
+  id                String      @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Input data from user
+  ideaDescription   String      @db.Text
+  targetCustomers   String      @db.Text
+  targetRegion      String      // "US", "EU", or "Both"
+  businessModel     String      @db.Text
+  currentStage      String      // "idea_only", "prototype", "mvp_users", "live_paying"
+  existingResults   String?     @db.Text // optional JSON field
+  
+  // Evaluation scores (0-100)
+  scoreMarketValidation    Int
+  labelMarketValidation    String // "Strong", "Medium", "Weak"
+  commentMarketValidation  String  @db.Text
+  
+  scoreCustomerAcceptance  Int
+  labelCustomerAcceptance  String
+  commentCustomerAcceptance String @db.Text
+  
+  scoreServiceStrength     Int
+  labelServiceStrength     String
+  commentServiceStrength   String  @db.Text
+  
+  scoreDemandViability     Int
+  labelDemandViability     String
+  commentDemandViability   String  @db.Text
+  
+  scoreRegulatoryFit       Int
+  labelRegulatoryFit       String
+  commentRegulatoryFit     String  @db.Text
+  
+  scoreOperationalHealth   Int
+  labelOperationalHealth   String
+  commentOperationalHealth String  @db.Text
+  
+  // Overall scoring
+  overallScore             Int
+  overallLabel             String
+  verdictComment           String  @db.Text
+  
+  // Analysis outputs (stored as JSON)
+  mainStrengths            String  @db.Text // JSON array
+  mainRisks                String  @db.Text // JSON array
+  recommendedNextSteps     String  @db.Text // JSON array
+  
+  // UI/Design specifications
+  landingPageStructure     String  @db.Text // JSON array
+  uiCopy                   String  @db.Text // JSON object
+  designNotes              String  @db.Text // JSON array
+  
+  // Dashboard specifications
+  adminDashboardStructure  String  @db.Text // JSON array
+  clientDashboardStructure String  @db.Text // JSON array
+  authNotes                String  @db.Text // JSON array
+  
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+// Activity log for admin dashboard
+model ActivityLog {
+  id                String      @id @default(cuid())
+  organizationId    String?
+  userId            String?
+  action            String      // "login", "evaluation_created", "user_added", etc.
+  description       String?
+  metadata          String?     @db.Text // JSON
+  createdAt         DateTime    @default(now())
+  
+  @@index([organizationId])
+  @@index([userId])
+}
